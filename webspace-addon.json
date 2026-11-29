@@ -1,0 +1,7 @@
+{
+    "name": "TradeMaster",
+    "description": "The plugin implements the functionality of integration with the system of trade and warehouse accounting.",
+    "type": "plugin",
+    "foldername": "TradeMaster",
+    "classname": "TradeMasterPlugin"
+}
