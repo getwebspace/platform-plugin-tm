@@ -19,7 +19,7 @@ class TradeMasterPlugin extends AbstractPlugin
     const DESCRIPTION = 'Плагин реализует функционал интеграции с системой торгово-складского учета.';
     const AUTHOR = 'Aleksey Ilyin';
     const AUTHOR_SITE = 'https://u4et.ru/trademaster';
-    const VERSION = '10.2.1';
+    const VERSION = '11.0.0';
 
     /**
      * Seconds to wait for a connection and for a whole API response
@@ -82,7 +82,7 @@ class TradeMasterPlugin extends AbstractPlugin
             'type' => 'button',
             'name' => 'update',
             'args' => [
-                'class' => ['btn', 'btn-info'],
+                'class' => ['inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-input bg-transparent px-4 text-sm font-medium shadow-xs hover:bg-accent'],
                 'value' => 'Загрузить параметры из API',
             ],
         ]);

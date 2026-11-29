@@ -1,68 +1,58 @@
 {% if parameter('TradeMasterPlugin_key') != '' %}
-    <li class="nav-item dropdown hidden-caret">
-        <a class="nav-link" data-toggle="dropdown" href="#" aria-expanded="false">
-            <i class="fas fa-trademark"></i>
-        </a>
-        <div class="dropdown-menu quick-actions quick-actions-info animated fadeIn">
-            <div class="quick-actions-header">
-                <span class="title mb-1">TradeMaster</span>
-                <span class="subtitle op-8">Управление интеграцией</span>
-            </div>
-            <div class="quick-actions-scroll scrollbar-outer">
-                <div class="quick-actions-items">
-                    <form action="/cup/task/run" method="post" class="row m-0" onsubmit="return confirm('Вы действительно хотите выполнить это действие сейчас?');">
-                        <button type="submit" name="task" value="Plugin\TradeMaster\Tasks\CatalogDownloadTask" class="col-12 col-md-6 p-0 btn btn-link">
-                            <div class="quick-actions-item">
-                                <i class="fas fa-download"></i>
-                                <span class="text">Загрузить из ТМ</span>
-                            </div>
-                        </button>
-                        <button type="submit" name="task" value="Plugin\TradeMaster\Tasks\CatalogUploadTask" class="col-12 col-md-6 p-0 btn btn-link">
-                            <div class="quick-actions-item">
-                                <i class="fas fa-upload"></i>
-                                <span class="text">Выгрузить в ТМ</span>
-                            </div>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </div>
+    <li>
+        {% embed 'mixin/ui/dropdown.twig' with {label: 'TradeMaster', align: 'end'} %}
+            {% block trigger %}<span class="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground">{{ icon('refresh-cw', 'size-4') }}</span>{% endblock %}
+            {% block menu %}
+                <form action="/cup/task/run" method="post" class="w-56 p-1" data-confirm="Вы действительно хотите выполнить это действие сейчас?">
+                    <div class="px-2 py-1.5"><div class="text-sm font-medium">TradeMaster</div><div class="text-xs text-muted-foreground">Управление интеграцией</div></div>
+                    <button type="submit" name="task" value="Plugin\TradeMaster\Tasks\CatalogDownloadTask" class="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">{{ icon('download', 'size-4 text-muted-foreground') }}Загрузить из ТМ</button>
+                    <button type="submit" name="task" value="Plugin\TradeMaster\Tasks\CatalogUploadTask" class="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent">{{ icon('upload', 'size-4 text-muted-foreground') }}Выгрузить в ТМ</button>
+                </form>
+            {% endblock %}
+        {% endembed %}
     </li>
 {% endif %}
 
 <script>
     if (location.pathname === '/cup/parameters') {
-        // config worker
+        // config worker: the button asks the TradeMaster for the lists and fills the selects
         document.addEventListener('DOMContentLoaded', () => {
-            let $btn = $('[name="TradeMasterPlugin[update]"]'),
-                $spin = $('<i class="fas fa-sync fa-spin ml-3"></i>'),
-                key = $('[name="TradeMasterPlugin[key]"]');
+            let button = document.querySelector('[name="TradeMasterPlugin[update]"]'),
+                key = document.querySelector('[name="TradeMasterPlugin[key]"]');
 
-            $btn.on('click', () => {
-                $spin.insertAfter($btn.prop('disabled', true));
+            if (!button || !key) {
+                return;
+            }
 
-                $.post('/cup/api/tm/config', {key: key.val()}, (res) => {
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+
+                try {
+                    let res = await (await fetch('/cup/api/tm/config', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                        body: new URLSearchParams({key: key.value}),
+                        credentials: 'same-origin',
+                    })).json();
+
                     if (res) {
-                        for (let field in res) {
-                            if (res.hasOwnProperty(field)) {
-                                let $el = $('[name="TradeMasterPlugin[' + field + ']"]').html('');
+                        for (let field of Object.keys(res)) {
+                            let select = document.querySelector('[name="TradeMasterPlugin[' + field + ']"]');
 
-                                for (let value in res[field]) {
-                                    if (res[field].hasOwnProperty(value)) {
-                                        $el.append(
-                                            $('<option>').attr('value', value).text(res[field][value])
-                                        );
-                                    }
+                            if (select) {
+                                select.innerHTML = '';
+                                for (let value of Object.keys(res[field])) {
+                                    select.append(new Option(res[field][value], value));
                                 }
                             }
-
                         }
-                        $('[name="TradeMasterPlugin[config]"]').val(JSON.stringify(res));
-                    }
 
-                    $btn.prop('disabled', false);
-                    $spin.detach();
-                })
+                        let config = document.querySelector('[name="TradeMasterPlugin[config]"]');
+                        config && (config.value = JSON.stringify(res));
+                    }
+                } catch (e) {}
+
+                button.disabled = false;
             });
         });
     }
