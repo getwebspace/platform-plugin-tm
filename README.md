@@ -11,6 +11,12 @@ Place it in the `plugin` folder and include it in `installed.php` by adding the 
 $plugins->register(\Plugin\TradeMaster\TradeMasterPlugin::class);
 ```
 
+#### API
+`POST /api/tm/v1/reserve` — резерв / КП / заказ в TradeMaster без бизнес-логики корзины (без капчи, письма и редиректа).
+Ключ API с правом записи `catalog/order` (или авторизованный пользователь). Параметры те же, что у `/cart/reserve`
+(`products`, `delivery`, `phone`, `email`, `type`, ...). Ответ `201 {uuid, number}`; `400 {error}`; `502 {exception}`.
+`/cart/reserve` работает поверх того же ядра (`ApiReserve::reserve`) и добавляет капчу, письмо клиенту и редирект.
+
 #### События для других плагинов
 Перед отправкой в TradeMaster отправляются только товары с `external_id`. Плагин, у которого есть
 товары, неизвестные TM, может создать их и присвоить ID до отправки:

@@ -19,7 +19,7 @@ class TradeMasterPlugin extends AbstractPlugin
     const DESCRIPTION = 'Плагин реализует функционал интеграции с системой торгово-складского учета.';
     const AUTHOR = 'Aleksey Ilyin';
     const AUTHOR_SITE = 'https://u4et.ru/trademaster';
-    const VERSION = '11.0.0';
+    const VERSION = '12.0.0';
 
     /**
      * Seconds to wait for a connection and for a whole API response
@@ -232,6 +232,17 @@ class TradeMasterPlugin extends AbstractPlugin
                 'handler' => \Plugin\TradeMaster\Actions\CartReserve::class,
             ])
             ->setName('common:tm:reserve');
+
+        // reserve / offer / order as API: key with write access to catalog/order (or a signed-in user)
+        $this
+            ->map([
+                'methods' => ['post'],
+                'pattern' => '/api/tm/v1/reserve',
+                'handler' => \Plugin\TradeMaster\Actions\ApiReserve::class,
+            ])
+            ->setName('api:tm:reserve')
+            ->add(\Slim\Middleware\BodyParsingMiddleware::class)
+            ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
 
         // send order confirm
         $this
