@@ -64,6 +64,7 @@ class ApiStock extends CatalogAction
         $items = [];
 
         if ($products) {
+            $group = array_flip($this->groupIds());
             $rows = (array) $this->trademaster->api([
                 'endpoint' => 'item/getCanSelGroup',
                 'params' => ['ids' => implode(',', array_keys($products)), 'group' => $this->group()],
@@ -77,7 +78,8 @@ class ApiStock extends CatalogAction
                         'uuid' => $products[$id],
                         'external_id' => $id,
                         'stock' => (float) ($row['kolvo'] ?? 0),
-                        'can_book' => (float) ($row['est'] ?? 0) > 0,
+                        // est приходит и для товаров вне группы — сверяемся с item/group
+                        'can_book' => isset($group[$id]) && (float) ($row['est'] ?? 0) > 0,
                         'hold' => (float) ($row['kolvoGroup'] ?? 0),
                     ];
                     unset($products[$id]);
@@ -93,15 +95,25 @@ class ApiStock extends CatalogAction
         return $this->respondWithJson(['items' => $items]);
     }
 
+    /**
+     * external_id товаров группы бронирования (item/group, GET — как tm_api() в шаблонах)
+     *
+     * @return string[]
+     */
+    protected function groupIds(): array
+    {
+        return array_values(array_map('strval', array_filter((array) $this->trademaster->api([
+            'endpoint' => 'item/group',
+            'params' => ['gruppa' => $this->group(), 'ot' => 0, 'do' => 1000],
+        ]), 'is_scalar')));
+    }
+
     protected function bron(): \Slim\Psr7\Response
     {
         $offset = max(0, (int) $this->getParam('offset', 0));
         $limit = max(1, min(100, (int) $this->getParam('limit', 50)));
 
-        $ids = array_values(array_filter((array) $this->trademaster->api([
-            'endpoint' => 'item/group',
-            'params' => ['gruppa' => $this->group(), 'ot' => 0, 'do' => 1000],
-        ]), 'is_scalar'));
+        $ids = $this->groupIds();
 
         $products = $ids
             ? $this->catalogProductService->read(['external_id' => $ids, 'export' => 'trademaster', 'order' => ['title' => 'asc'], 'limit' => 1000])
