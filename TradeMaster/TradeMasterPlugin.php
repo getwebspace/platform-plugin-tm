@@ -19,7 +19,7 @@ class TradeMasterPlugin extends AbstractPlugin
     const DESCRIPTION = 'Плагин реализует функционал интеграции с системой торгово-складского учета.';
     const AUTHOR = 'Aleksey Ilyin';
     const AUTHOR_SITE = 'https://u4et.ru/trademaster';
-    const VERSION = '12.0.0';
+    const VERSION = '12.1.0';
 
     /**
      * Seconds to wait for a connection and for a whole API response
@@ -187,6 +187,14 @@ class TradeMasterPlugin extends AbstractPlugin
         ]);
 
         $this->addSettingsField([
+            'label' => 'Группа бронирования',
+            'description' => 'Группа товаров TradeMaster, которые можно забронировать (item/getCanSelGroup, item/group)',
+            'type' => 'text',
+            'name' => 'bron_group',
+            'args' => ['placeholder' => 'bron'],
+        ]);
+
+        $this->addSettingsField([
             'label' => 'Дни автоматической синхронизации',
             'description' => 'Если ни один день не выбран, синхронизация только вручную',
             'type' => 'text',
@@ -243,6 +251,40 @@ class TradeMasterPlugin extends AbstractPlugin
             ->setName('api:tm:reserve')
             ->add(\Slim\Middleware\BodyParsingMiddleware::class)
             ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
+
+        // stock / booking ability and the booking group for API clients (bot): key with catalog/product:read
+        foreach (['stock', 'bron'] as $name) {
+            $this
+                ->map([
+                    'methods' => ['get'],
+                    'pattern' => '/api/tm/v1/' . $name,
+                    'handler' => \Plugin\TradeMaster\Actions\ApiStock::class,
+                ])
+                ->setName('api:tm:' . $name)
+                ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
+        }
+
+        // customer documents in TradeMaster: list, close an open order, remove an item from a booking
+        $this
+            ->map([
+                'methods' => ['get'],
+                'pattern' => '/api/tm/v1/documents',
+                'handler' => \Plugin\TradeMaster\Actions\ApiDocuments::class,
+            ])
+            ->setName('api:tm:documents')
+            ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
+
+        foreach (['close', 'remove'] as $name) {
+            $this
+                ->map([
+                    'methods' => ['post'],
+                    'pattern' => '/api/tm/v1/documents/' . $name,
+                    'handler' => \Plugin\TradeMaster\Actions\ApiDocuments::class,
+                ])
+                ->setName('api:tm:documents:' . $name)
+                ->add(\Slim\Middleware\BodyParsingMiddleware::class)
+                ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
+        }
 
         // send order confirm
         $this
