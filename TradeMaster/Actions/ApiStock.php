@@ -1,0 +1,115 @@
+<?php declare(strict_types=1);
+
+namespace Plugin\TradeMaster\Actions;
+
+use App\Application\Actions\Common\Catalog\CatalogAction;
+use App\Domain\Service\Catalog\Exception\ProductNotFoundException;
+use Plugin\TradeMaster\TradeMasterPlugin;
+use Psr\Container\ContainerInterface;
+
+/**
+ * GET /api/tm/v1/stock?uuid[]=...  — наличие и возможность брони по товарам (item/getCanSelGroup)
+ * GET /api/tm/v1/bron?offset=0&limit=50 — товары группы бронирования (item/group)
+ *
+ * Ответ stock: {items: [{uuid, external_id, stock, can_book, hold}]}
+ *   stock    — остаток на складе (можно заказать не больше)
+ *   can_book — товар в группе бронирования, можно оформить бронь
+ *   hold     — сколько уже в бронях
+ */
+class ApiStock extends CatalogAction
+{
+    protected TradeMasterPlugin $trademaster;
+
+    public function __construct(ContainerInterface $container)
+    {
+        parent::__construct($container);
+
+        $this->trademaster = $this->container->get('TradeMasterPlugin');
+    }
+
+    protected function action(): \Slim\Psr7\Response
+    {
+        $apikey = $this->request->getAttribute('apikey');
+        $user = $this->request->getAttribute('user');
+
+        if (!$user && !$apikey?->can('catalog/product', 'read')) {
+            return $this->response->withStatus(403);
+        }
+
+        return str_ends_with($this->request->getUri()->getPath(), '/bron') ? $this->bron() : $this->stock();
+    }
+
+    protected function group(): string
+    {
+        return (string) $this->parameter('TradeMasterPlugin_bron_group', 'bron');
+    }
+
+    protected function stock(): \Slim\Psr7\Response
+    {
+        $uuids = array_slice(array_filter((array) $this->getParam('uuid', [])), 0, 200);
+        $products = [];
+
+        foreach ($uuids as $uuid) {
+            try {
+                $product = $this->catalogProductService->read(['uuid' => $uuid, 'export' => 'trademaster']);
+
+                if ($product->external_id) {
+                    $products[(string) $product->external_id] = (string) $product->uuid;
+                }
+            } catch (ProductNotFoundException|\Exception $e) {
+                // not a TradeMaster product
+            }
+        }
+
+        $items = [];
+
+        if ($products) {
+            $rows = (array) $this->trademaster->api([
+                'endpoint' => 'item/getCanSelGroup',
+                'params' => ['ids' => implode(',', array_keys($products)), 'group' => $this->group()],
+            ]);
+
+            foreach ($rows as $row) {
+                $id = (string) ($row['tovar'] ?? '');
+
+                if (isset($products[$id])) {
+                    $items[] = [
+                        'uuid' => $products[$id],
+                        'external_id' => $id,
+                        'stock' => (float) ($row['kolvo'] ?? 0),
+                        'can_book' => (float) ($row['est'] ?? 0) > 0,
+                        'hold' => (float) ($row['kolvoGroup'] ?? 0),
+                    ];
+                    unset($products[$id]);
+                }
+            }
+
+            // TM ничего не вернул по товару — нет на складе и не бронируется
+            foreach ($products as $id => $uuid) {
+                $items[] = ['uuid' => $uuid, 'external_id' => (string) $id, 'stock' => 0.0, 'can_book' => false, 'hold' => 0.0];
+            }
+        }
+
+        return $this->respondWithJson(['items' => $items]);
+    }
+
+    protected function bron(): \Slim\Psr7\Response
+    {
+        $offset = max(0, (int) $this->getParam('offset', 0));
+        $limit = max(1, min(100, (int) $this->getParam('limit', 50)));
+
+        $ids = array_values(array_filter((array) $this->trademaster->api([
+            'endpoint' => 'item/group',
+            'params' => ['gruppa' => $this->group(), 'ot' => 0, 'do' => 1000],
+        ]), 'is_scalar'));
+
+        $products = $ids
+            ? $this->catalogProductService->read(['external_id' => $ids, 'export' => 'trademaster', 'order' => ['title' => 'asc'], 'limit' => 1000])
+            : collect();
+
+        return $this->respondWithJson([
+            'total' => $products->count(),
+            'items' => $products->slice($offset, $limit)->values()->toArray(),
+        ]);
+    }
+}
