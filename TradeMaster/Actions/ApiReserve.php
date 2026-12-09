@@ -58,7 +58,7 @@ class ApiReserve extends CatalogAction
     protected function input(): array
     {
         $data = [
-            'user' => $this->request->getAttribute('user', null),
+            'user' => $this->user(),
 
             'delivery' => $this->getParam('delivery', []),
             'phone' => $this->getParam('phone'),
@@ -87,6 +87,25 @@ class ApiReserve extends CatalogAction
         }
 
         return $data;
+    }
+
+    /**
+     * Покупатель заказа: вошедший пользователь, либо — для API-ключа (бот) — пользователь по user_uuid,
+     * чтобы заказ закрепился за аккаунтом и был виден в «Моих заказах»
+     */
+    protected function user(): ?\App\Domain\Models\User
+    {
+        if (($user = $this->request->getAttribute('user')) instanceof \App\Domain\Models\User) {
+            return $user;
+        }
+
+        $uuid = (string) $this->getParam('user_uuid', '');
+
+        if ($this->request->getAttribute('apikey') && \Ramsey\Uuid\Uuid::isValid($uuid)) {
+            return \App\Domain\Models\User::find($uuid);
+        }
+
+        return null;
     }
 
     /**

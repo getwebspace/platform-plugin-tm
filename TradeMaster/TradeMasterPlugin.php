@@ -19,7 +19,7 @@ class TradeMasterPlugin extends AbstractPlugin
     const DESCRIPTION = 'Плагин реализует функционал интеграции с системой торгово-складского учета.';
     const AUTHOR = 'Aleksey Ilyin';
     const AUTHOR_SITE = 'https://u4et.ru/trademaster';
-    const VERSION = '12.1.0';
+    const VERSION = '12.2.0';
 
     /**
      * Seconds to wait for a connection and for a whole API response
@@ -191,7 +191,7 @@ class TradeMasterPlugin extends AbstractPlugin
             'description' => 'Группа товаров TradeMaster, которые можно забронировать (item/getCanSelGroup, item/group)',
             'type' => 'text',
             'name' => 'bron_group',
-            'args' => ['placeholder' => 'bron'],
+            'args' => ['placeholder' => 'bron (пусто — «под заказ» выключено)'],
         ]);
 
         $this->addSettingsField([

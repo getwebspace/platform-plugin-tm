@@ -41,7 +41,8 @@ class ApiStock extends CatalogAction
 
     protected function group(): string
     {
-        return (string) $this->parameter('TradeMasterPlugin_bron_group', 'bron');
+        // пусто — бронирование («под заказ») выключено
+        return trim((string) $this->parameter('TradeMasterPlugin_bron_group', ''));
     }
 
     protected function stock(): \Slim\Psr7\Response
@@ -92,7 +93,7 @@ class ApiStock extends CatalogAction
             }
         }
 
-        return $this->respondWithJson(['items' => $items]);
+        return $this->respondWithJson(['group' => $this->group(), 'items' => $items]);
     }
 
     /**
@@ -102,6 +103,10 @@ class ApiStock extends CatalogAction
      */
     protected function groupIds(): array
     {
+        if ($this->group() === '') {
+            return [];
+        }
+
         return array_values(array_map('strval', array_filter((array) $this->trademaster->api([
             'endpoint' => 'item/group',
             'params' => ['gruppa' => $this->group(), 'ot' => 0, 'do' => 1000],
@@ -120,6 +125,7 @@ class ApiStock extends CatalogAction
             : collect();
 
         return $this->respondWithJson([
+            'group' => $this->group(),
             'total' => $products->count(),
             'items' => $products->slice($offset, $limit)->values()->toArray(),
         ]);
