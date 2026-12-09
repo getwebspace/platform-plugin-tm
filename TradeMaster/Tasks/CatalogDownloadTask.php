@@ -99,7 +99,13 @@ class CatalogDownloadTask extends AbstractTask
 
             if (!$categories) {
                 // an empty answer would wipe the catalog, leave it as it is
-                return $this->setStatusFail('TradeMaster: empty catalog list');
+                $this->logger->warning('TradeMaster: empty catalog list', ['link' => $this->link]);
+
+                return $this->setStatusFail(
+                    $this->link !== ''
+                        ? 'TradeMaster: empty catalog list for the default category "' . $this->link . '", check the "Категория по-умолчанию" setting'
+                        : 'TradeMaster: empty catalog list, check the API key'
+                );
             }
 
             $products = $this->syncProducts($categories);
