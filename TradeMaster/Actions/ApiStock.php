@@ -66,6 +66,7 @@ class ApiStock extends CatalogAction
 
         if ($products) {
             $group = array_flip($this->groupIds());
+            $storage = $this->storageStock();
             $rows = (array) $this->trademaster->api([
                 'endpoint' => 'item/getCanSelGroup',
                 'params' => ['ids' => implode(',', array_keys($products)), 'group' => $this->group()],
@@ -78,7 +79,8 @@ class ApiStock extends CatalogAction
                     $items[] = [
                         'uuid' => $products[$id],
                         'external_id' => $id,
-                        'stock' => (float) ($row['kolvo'] ?? 0),
+                        // остаток именно склада из настроек — его же проверяет резерв (getCanSelGroup — сумма по всем складам)
+                        'stock' => $storage !== null ? (float) ($storage[$id] ?? 0) : (float) ($row['kolvo'] ?? 0),
                         // est приходит и для товаров вне группы — сверяемся с item/group
                         'can_book' => isset($group[$id]) && (float) ($row['est'] ?? 0) > 0,
                         'hold' => (float) ($row['kolvoGroup'] ?? 0),
@@ -94,6 +96,51 @@ class ApiStock extends CatalogAction
         }
 
         return $this->respondWithJson(['group' => $this->group(), 'items' => $items]);
+    }
+
+    /**
+     * Остатки склада из настроек плагина: item/list с sklad, кэш 60 секунд.
+     * null — склад не задан, тогда используется общий остаток.
+     */
+    protected function storageStock(): ?array
+    {
+        $storage = (string) $this->parameter('TradeMasterPlugin_storage', '');
+
+        if ($storage === '' || $storage === '0') {
+            return null;
+        }
+
+        $key = 'tm_storage_stock_' . $storage;
+        $cached = $this->fileCache->get($key);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $link = (string) $this->parameter('TradeMasterPlugin_category_link', '');
+        $count = (int) ($this->trademaster->api(['endpoint' => 'item/count', 'params' => ['link' => $link]])['count'] ?? 0);
+        $requests = [];
+
+        for ($offset = 0; $offset < $count; $offset += 250) {
+            $requests[] = [
+                'endpoint' => 'item/list',
+                'params' => ['sklad' => $storage, 'offset' => $offset, 'limit' => 250, 'link' => $link],
+            ];
+        }
+
+        $stock = [];
+
+        foreach ($this->trademaster->apiBatch($requests, null, 4) as $list) {
+            foreach ((array) $list as $item) {
+                if (isset($item['idTovar'])) {
+                    $stock[(string) $item['idTovar']] = (float) ($item['kolvo'] ?? 0);
+                }
+            }
+        }
+
+        $this->fileCache->put($key, $stock, 60);
+
+        return $stock;
     }
 
     /**
