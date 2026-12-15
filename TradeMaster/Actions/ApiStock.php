@@ -95,7 +95,12 @@ class ApiStock extends CatalogAction
             }
         }
 
-        return $this->respondWithJson(['group' => $this->group(), 'items' => $items]);
+        return $this->respondWithJson([
+            'group' => $this->group(),
+            // «Проверка наличия»: on | user-only | off — TM не проверяет остаток в kpTel, это делает клиент
+            'check_stock' => (string) $this->parameter('TradeMasterPlugin_check_stock', 'on'),
+            'items' => $items,
+        ]);
     }
 
     /**
