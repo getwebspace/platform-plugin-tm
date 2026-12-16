@@ -19,7 +19,7 @@ class TradeMasterPlugin extends AbstractPlugin
     const DESCRIPTION = 'Плагин реализует функционал интеграции с системой торгово-складского учета.';
     const AUTHOR = 'Aleksey Ilyin';
     const AUTHOR_SITE = 'https://u4et.ru/trademaster';
-    const VERSION = '12.3.0';
+    const VERSION = '12.4.0';
 
     /**
      * Seconds to wait for a connection and for a whole API response
@@ -263,6 +263,17 @@ class TradeMasterPlugin extends AbstractPlugin
                 ->setName('api:tm:' . $name)
                 ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
         }
+
+        // TradeMaster reads for a mirror site
+        $this
+            ->map([
+                'methods' => ['post'],
+                'pattern' => '/api/tm/v1/mirror',
+                'handler' => \Plugin\TradeMaster\Actions\ApiMirror::class,
+            ])
+            ->setName('api:tm:mirror')
+            ->add(\Slim\Middleware\BodyParsingMiddleware::class)
+            ->add(\App\Application\Middlewares\AuthorizationAPIMiddleware::class);
 
         // customer documents in TradeMaster: list, close an open order, remove an item from a booking
         $this
